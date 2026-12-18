@@ -555,6 +555,7 @@ def _summarize_surface_coverage(result: dict[str, Any]) -> dict[str, Any]:
         for key in (
             "status", "ok", "todoist_read_complete", "actionable_total",
             "covered_open", "dismissed_current_evidence", "missing_count", "warnings",
+            "rollup_unsurfaced",
         )
         if key in result
     }

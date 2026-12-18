@@ -290,8 +290,11 @@ a session unreviewed regardless of how the work happened:
 - Optional live sources: SimpleFIN access URL and Todoist API token/project id.
 - Runtime config: `FINANCE_AGENT_ENV`, `FINANCE_AGENT_DB_PATH`,
   `TODOIST_WRITE_ENABLED`, `WORKING_ACCOUNT_HINT`, `CASH_FLOOR` (the minimum
-  working-cash balance in dollars, default 2500; read at server start), and the
-  source credentials in the configured `.env`.
+  working-cash balance in dollars, default 2500; read at server start),
+  `SURFACE_FINANCE_STATUS_TASK` (default on; `false` stops surfacing the
+  standing "Finance status" task and retires an open one, while its rolled-up
+  items stay in the digest and action queue), and the source credentials in the
+  configured `.env`.
 
 ## Security
 
