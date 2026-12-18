@@ -96,6 +96,11 @@ def get_finance_config(
     # the finances .env. Unset means cashflow.DEFAULT_CASH_FLOOR. Returned raw;
     # cashflow.resolve_cash_floor parses it.
     cash_floor = pick("CASH_FLOOR")
+    # Whether the daily run keeps the standing "Finance status" task on the board.
+    # A household choice: set SURFACE_FINANCE_STATUS_TASK in the finances .env.
+    # Unset means on. Returned raw; surface_queue.resolve_finance_status_task
+    # parses it.
+    surface_finance_status_task = pick("SURFACE_FINANCE_STATUS_TASK")
     return {
         "simplefin_access_url": access_url,
         "todoist_api_token": token,
@@ -105,6 +110,7 @@ def get_finance_config(
         "todoist_write_enabled": write_enabled,
         "working_account_hint": working_account_hint,
         "cash_floor": cash_floor,
+        "surface_finance_status_task": surface_finance_status_task,
     }
 
 

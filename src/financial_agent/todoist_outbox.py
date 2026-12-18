@@ -1321,9 +1321,18 @@ def verify_surface_coverage(
     env_path: str | None = None,
     list_func: Callable[..., dict[str, Any]] = _list_tasks_request,
 ) -> dict[str, Any]:
-    """Prove every actionable queue item has a current task or dismissal."""
+    """Prove every actionable queue item has a current task or dismissal.
+
+    When SURFACE_FINANCE_STATUS_TASK turns the finance-status task off, items
+    that roll up into it have no task by design: they are counted in
+    ``rollup_unsurfaced`` and are not reported as missing.
+    """
+
+    # Imported locally to keep todoist_outbox off surface_queue's import chain.
+    from .surface_queue import _FINANCE_STATUS_KEY, resolve_finance_status_task
 
     ensure_app_schema(conn)
+    status_task_on = resolve_finance_status_task()
     if token is None or project_id is None:
         cfg = get_finance_config(env_path=env_path)
         token = token if token is not None else cfg["todoist_api_token"]
@@ -1351,10 +1360,14 @@ def verify_surface_coverage(
 
     covered_open = 0
     dismissed = 0
+    rollup_unsurfaced = 0
     missing: list[str] = []
     for queue_item in action_queue.get("items", []):
         coverage = queue_item.get("coverage") or {}
         key = coverage.get("surface_key")
+        if not status_task_on and coverage.get("kind") == "rollup" and key == _FINANCE_STATUS_KEY:
+            rollup_unsurfaced += 1
+            continue
         expected = expected_by_key.get(key)
         row = ledger.get(key)
         if not key or expected is None or row is None:
@@ -1387,7 +1400,7 @@ def verify_surface_coverage(
         warnings.append("Todoist task list was incomplete")
     if missing:
         warnings.append(f"{len(missing)} actionable item(s) lack current Todoist coverage")
-    return {
+    report = {
         "status": "ok" if ok else "warn",
         "ok": ok,
         "todoist_read_complete": complete,
@@ -1398,6 +1411,9 @@ def verify_surface_coverage(
         "missing": missing,
         "warnings": warnings,
     }
+    if not status_task_on:
+        report["rollup_unsurfaced"] = rollup_unsurfaced
+    return report
 
 
 # --- whole-project reconcile + cleanup -------------------------------------

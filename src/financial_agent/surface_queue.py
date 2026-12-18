@@ -100,6 +100,33 @@ _GOAL_SURFACE_STATUSES: frozenset[str] = frozenset({"behind", "due_soon"})
 _ONBOARDING_DIGEST_KEY = "onboarding-digest"
 _FINANCE_STATUS_KEY = "finance-status"
 
+# SURFACE_FINANCE_STATUS_TASK values, matched case-insensitively. The on set is
+# the one TODOIST_WRITE_ENABLED accepts.
+_SETTING_ON = frozenset({"1", "true", "yes", "on"})
+_SETTING_OFF = frozenset({"0", "false", "no", "off"})
+
+
+def resolve_finance_status_task(raw: Any = None) -> bool:
+    """Return whether the standing "Finance status" task is surfaced.
+
+    ``raw`` is the configured text (``SURFACE_FINANCE_STATUS_TASK`` from the
+    finances .env); when omitted it is read from config. Unset or blank means on,
+    which is the long-standing behavior. Any other value that is not a plain
+    on/off word raises: a mistyped "off" that silently kept the task would look
+    like the setting did nothing.
+    """
+
+    if raw is None:
+        raw = get_finance_config().get("surface_finance_status_task")
+    text = str(raw).strip().lower() if raw is not None else ""
+    if not text or text in _SETTING_ON:
+        return True
+    if text in _SETTING_OFF:
+        return False
+    raise ValueError(
+        f"SURFACE_FINANCE_STATUS_TASK must be true or false (1/0, yes/no, on/off), got {raw!r}"
+    )
+
 # Max candidate names listed in the digest body (highest priority_score first).
 _ONBOARDING_DIGEST_NAMES = 5
 
@@ -268,6 +295,10 @@ def build_surface_items(
     items += _snapshot_due_surface_items(conn, as_of)
     items += _check_suggestion_surface_items(conn, as_of)
     items += _onboarding_digest_surface_item(conn, as_of)
+    if not resolve_finance_status_task():
+        # The household turned the status task off. Rolled-up queue items stay in
+        # the action queue and the digest; they just have no task to ride on.
+        return items
     rollup_members = [
         item
         for item in (action_queue or {}).get("items", [])
@@ -286,7 +317,8 @@ def build_surface_retire_keys(
 
     Returns the singleton onboarding digest when its queue is empty, plus open
     generic-check suggestion tasks whose pair is no longer eligible after a
-    confirmation or rejection.
+    confirmation or rejection, plus an open finance-status task when
+    SURFACE_FINANCE_STATUS_TASK turns that task off.
     """
 
     ensure_app_schema(conn)
@@ -312,6 +344,12 @@ def build_surface_retire_keys(
             "WHERE status = 'open' AND surface_key LIKE 'check-suggestion:%'"
         ).fetchall()
         retire_keys += [row[0] for row in rows if row[0] not in active_check_keys]
+
+    if not resolve_finance_status_task() and conn.execute(
+        "SELECT 1 FROM todoist_emissions WHERE status = 'open' AND surface_key = ?",
+        (_FINANCE_STATUS_KEY,),
+    ).fetchone():
+        retire_keys.append(_FINANCE_STATUS_KEY)
 
     retire_keys += _subject_dedupe_retire_keys(conn, as_of)
     retire_keys += _resolved_bill_retire_keys(conn, as_of)
